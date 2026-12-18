@@ -1,0 +1,40 @@
+# Production Docker Compose override:
+# Usage: docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.prod.yml up -d
+# - Removes direct host port publishing for postgres, redis, and backend (internal bridge network only).
+# - Enforces production auth, trusted hosts, docs lockdown, sandbox-only billing, and strict zero-paid-API policy.
+
+services:
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  backend:
+    ports: !reset []
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      REQUIRE_AUTH: "true"
+      REQUIRE_GATEWAY_API_KEY: "true"
+      REQUIRE_ADMIN_API_KEY: "true"
+      EXPOSE_DOCS_IN_PRODUCTION: "false"
+      CHECK_DEPENDENCIES_ON_HEALTH: "true"
+      REDIS_REQUIRED: "true"
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:?Set TRUSTED_HOSTS without wildcard in .env.production}
+      SAAS_SESSION_SECRET: ${SAAS_SESSION_SECRET:?Set SAAS_SESSION_SECRET in .env.production}
+      BYOK_ENCRYPTION_KEY: ${BYOK_ENCRYPTION_KEY:?Set BYOK_ENCRYPTION_KEY in .env.production}
+      BILLING_MODE: sandbox
+      BILLING_LIVE_PAYMENTS_ENABLED: "false"
+      BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:?Set BILLING_WEBHOOK_SECRET in .env.production}
+      ZERO_PAID_API_POLICY: "true"
+      ALLOW_PAID_PROVIDERS: "false"
+      MAX_MONTHLY_SPEND_USD: "0.0"
+
+  frontend:
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy

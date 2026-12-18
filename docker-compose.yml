@@ -1,0 +1,215 @@
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: llm-gateway-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-llm_gateway_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-llm_gateway}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    logging: *default-logging
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-llm_gateway_app} -d ${POSTGRES_DB:-llm_gateway}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: llm-gateway-redis
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction
+        else
+          exec redis-server --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction
+        fi
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    logging: *default-logging
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping; else redis-cli ping; fi | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: llm-gateway-backend
+    environment:
+      APP_NAME: LLM Gateway
+      APP_VERSION: 0.1.0
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      PHASE: ${PHASE:-Phase 4 Runtime Stack}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-*}
+      SAAS_REGISTRATION_ENABLED: ${SAAS_REGISTRATION_ENABLED:-true}
+      SAAS_SESSION_SECRET: ${SAAS_SESSION_SECRET:-}
+      BYOK_ENCRYPTION_KEY: ${BYOK_ENCRYPTION_KEY:-}
+      BYOK_ENCRYPTION_KEY_ID: ${BYOK_ENCRYPTION_KEY_ID:-k1}
+      BYOK_PREVIOUS_ENCRYPTION_KEYS: ${BYOK_PREVIOUS_ENCRYPTION_KEYS:-}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-llm_gateway_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-llm_gateway}
+      DATABASE_SYNC_URL: postgresql+psycopg://${POSTGRES_USER:-llm_gateway_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-llm_gateway}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+      REDIS_REQUIRED: ${REDIS_REQUIRED:-true}
+      CHECK_DEPENDENCIES_ON_HEALTH: ${CHECK_DEPENDENCIES_ON_HEALTH:-true}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      RATE_LIMIT_GLOBAL_RPM: ${RATE_LIMIT_GLOBAL_RPM:-120}
+      RATE_LIMIT_GLOBAL_TPM: ${RATE_LIMIT_GLOBAL_TPM:-120000}
+      RATE_LIMIT_DEFAULT_KEY_RPM: ${RATE_LIMIT_DEFAULT_KEY_RPM:-30}
+      RATE_LIMIT_DEFAULT_KEY_TPM: ${RATE_LIMIT_DEFAULT_KEY_TPM:-30000}
+      RATE_LIMIT_DEFAULT_PROVIDER_RPM: ${RATE_LIMIT_DEFAULT_PROVIDER_RPM:-30}
+      RATE_LIMIT_DEFAULT_PROVIDER_TPM: ${RATE_LIMIT_DEFAULT_PROVIDER_TPM:-30000}
+      CIRCUIT_BREAKER_ENABLED: ${CIRCUIT_BREAKER_ENABLED:-true}
+      CIRCUIT_BREAKER_FAILURE_THRESHOLD: ${CIRCUIT_BREAKER_FAILURE_THRESHOLD:-3}
+      CIRCUIT_BREAKER_RECOVERY_TIMEOUT_SECONDS: ${CIRCUIT_BREAKER_RECOVERY_TIMEOUT_SECONDS:-30}
+      REQUIRE_AUTH: ${REQUIRE_AUTH:-false}
+      REQUIRE_GATEWAY_API_KEY: ${REQUIRE_GATEWAY_API_KEY:-false}
+      GATEWAY_API_KEY_HASHES: ${GATEWAY_API_KEY_HASHES:-}
+      GATEWAY_API_KEY_PEPPER: ${GATEWAY_API_KEY_PEPPER:-}
+      REQUIRE_ADMIN_API_KEY: ${REQUIRE_ADMIN_API_KEY:-false}
+      ADMIN_API_KEY_HASHES: ${ADMIN_API_KEY_HASHES:-}
+      MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-262144}
+      EXPOSE_DOCS_IN_PRODUCTION: ${EXPOSE_DOCS_IN_PRODUCTION:-false}
+      DISCOVERY_ENABLED: ${DISCOVERY_ENABLED:-false}
+      ZERO_PAID_API_POLICY: ${ZERO_PAID_API_POLICY:-true}
+      ALLOW_PAID_PROVIDERS: ${ALLOW_PAID_PROVIDERS:-false}
+      MAX_MONTHLY_SPEND_USD: ${MAX_MONTHLY_SPEND_USD:-0.0}
+      OLLAMA_ENABLED: ${OLLAMA_ENABLED:-false}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-10.0}
+      OLLAMA_DEFAULT_MODELS: ${OLLAMA_DEFAULT_MODELS:-}
+      GROQ_ENABLED: ${GROQ_ENABLED:-false}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_RPM_LIMIT: ${GROQ_RPM_LIMIT:-30}
+      GROQ_TPM_LIMIT: ${GROQ_TPM_LIMIT:-8000}
+      GROQ_DAILY_REQUEST_LIMIT: ${GROQ_DAILY_REQUEST_LIMIT:-1000}
+      GEMINI_ENABLED: ${GEMINI_ENABLED:-false}
+      PROVIDER_TRANSIENT_RETRIES: ${PROVIDER_TRANSIENT_RETRIES:-1}
+      FALLBACK_ENABLED: ${FALLBACK_ENABLED:-true}
+      DEFAULT_FALLBACK_MODEL: ${DEFAULT_FALLBACK_MODEL:-qwen2.5:0.5b}
+      PROVIDER_EXECUTION_TIMEOUT_SECONDS: ${PROVIDER_EXECUTION_TIMEOUT_SECONDS:-60.0}
+      DISCOVERY_TIMEOUT_SECONDS: ${DISCOVERY_TIMEOUT_SECONDS:-10.0}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://127.0.0.1:3000}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-none}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@useready.local}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-USEReady AI Gateway}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-10.0}
+      SMTP_REQUIRE_TLS_CERT: ${SMTP_REQUIRE_TLS_CERT:-true}
+      EMAIL_WORKER_ENABLED: ${EMAIL_WORKER_ENABLED:-true}
+      BILLING_MODE: ${BILLING_MODE:-sandbox}
+      BILLING_LIVE_PAYMENTS_ENABLED: ${BILLING_LIVE_PAYMENTS_ENABLED:-false}
+      BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:-}
+      BILLING_DEFAULT_CURRENCY: ${BILLING_DEFAULT_CURRENCY:-USD}
+      BILLING_DEFAULT_TAX_RATE_PCT: ${BILLING_DEFAULT_TAX_RATE_PCT:-0.00}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *default-logging
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    container_name: llm-gateway-frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    logging: *default-logging
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:

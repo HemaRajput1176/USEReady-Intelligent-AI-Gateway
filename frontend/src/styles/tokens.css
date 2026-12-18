@@ -1,0 +1,18 @@
+:root {
+  /* Strict Light Design System Tokens */
+  --color-bg-main: #F8FAF9;
+  --color-bg-card: #FFFFFF;
+  --color-primary: #16835D;
+  --color-secondary: #68756F;
+  --color-primary-soft: #EAF5EF;
+  --color-text-main: #172B26;
+  --color-text-secondary: #68756F;
+  --color-border: #E5EBE7;
+  --color-success: #16A34A;
+  --color-warning: #D97706;
+  --color-error: #DC2626;
+
+  /* Derived subtle neutral surfaces */
+  --color-surface-subtle: #F2F5F3;
+  --color-primary-hover: #105D45;
+}
