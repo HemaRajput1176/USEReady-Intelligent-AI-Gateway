@@ -408,37 +408,7 @@ The React control plane provides a centralized interface for managing the gatewa
 
 ---
 
-## 06. Application Screenshots
 
-Screenshots are maintained in `docs/screenshots/`.
-
-> Replace the filenames below with actual captured screenshots as they are added to the repository.
-
-### Dashboard
-
-\<!-- Add dashboard screenshot: docs/screenshots/dashboard.png -->
-
-### Playground
-
-\<!-- Add playground screenshot: docs/screenshots/playground.png -->
-
-### Provider Management
-
-\<!-- Add provider screenshot: docs/screenshots/providers.png -->
-
-### Routing Policies
-
-\<!-- Add routing screenshot: docs/screenshots/routing-policies.png -->
-
-### Usage and Quotas
-
-\<!-- Add usage screenshot: docs/screenshots/usage-quotas.png -->
-
-### Automation Studio
-
-\<!-- Add automation screenshot: docs/screenshots/automation.png -->
-
----
 
 ## 07. Project Directory Structure
 
